@@ -1,0 +1,157 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  PASSENGER
+  DRIVER
+  ADMIN
+}
+
+enum RideStatus {
+  PENDING
+  ACCEPTED
+  IN_PROGRESS
+  PICKED_UP
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+model User {
+  id         Int           @id @default(autoincrement())
+  phone      String        @unique
+  password   String
+  name       String?
+  role       UserRole      @default(PASSENGER)
+  isActive   Boolean       @default(true)
+  rides      Ride[]        @relation("PassengerRides")
+  requests   RideRequest[]
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+}
+
+model Driver {
+  id            Int           @id @default(autoincrement())
+  phone         String        @unique
+  password      String
+  name          String?
+  licenseNumber String?
+  vehicleType   String?
+  plateNumber   String?
+  role          UserRole      @default(DRIVER)
+  isApproved    Boolean       @default(false)
+  isOnline      Boolean       @default(false)
+  rides         Ride[]        @relation("DriverRides")
+  liveLocations LiveLocation[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
+model Zone {
+  id               Int      @id @default(autoincrement())
+  name             String
+  latitude         Float
+  longitude        Float
+  isActive         Boolean  @default(true)
+  sourceFares      Fare[]   @relation("SourceZone")
+  destinationFares Fare[]   @relation("DestinationZone")
+  sourceRequests   RideRequest[] @relation("SourceZoneRequest")
+  destRequests     RideRequest[] @relation("DestinationZoneRequest")
+  ridesFrom        Ride[]   @relation("SourceZoneRide")
+  ridesTo          Ride[]   @relation("DestinationZoneRide")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model Fare {
+  id                Int      @id @default(autoincrement())
+  sourceZone        Zone     @relation("SourceZone", fields: [sourceZoneId], references: [id])
+  sourceZoneId      Int
+  destinationZone   Zone     @relation("DestinationZone", fields: [destinationZoneId], references: [id])
+  destinationZoneId Int
+  pricePaisa        Int
+  description       String?
+  requests          RideRequest[]
+  rides             Ride[]
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([sourceZoneId, destinationZoneId])
+}
+
+model RideRequest {
+  id                Int        @id @default(autoincrement())
+  passenger         User       @relation(fields: [passengerId], references: [id])
+  passengerId       Int
+  sourceZone        Zone       @relation("SourceZoneRequest", fields: [sourceZoneId], references: [id])
+  sourceZoneId      Int
+  destinationZone   Zone       @relation("DestinationZoneRequest", fields: [destinationZoneId], references: [id])
+  destinationZoneId Int
+  fare              Fare       @relation(fields: [fareId], references: [id])
+  fareId            Int
+  status            RideStatus @default(PENDING)
+  ride              Ride?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+}
+
+model Ride {
+  id               Int           @id @default(autoincrement())
+  passenger        User          @relation("PassengerRides", fields: [passengerId], references: [id])
+  passengerId      Int
+  driver           Driver?       @relation("DriverRides", fields: [driverId], references: [id])
+  driverId         Int?
+  sourceZone       Zone          @relation("SourceZoneRide", fields: [sourceZoneId], references: [id])
+  sourceZoneId     Int
+  destinationZone  Zone          @relation("DestinationZoneRide", fields: [destinationZoneId], references: [id])
+  destinationZoneId Int
+  fare             Fare          @relation(fields: [fareId], references: [id])
+  fareId           Int
+  status           RideStatus    @default(PENDING)
+  request          RideRequest?  @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  requestId        Int?          @unique
+  distanceMeters   Int?
+  durationSeconds  Int?
+  completedAt      DateTime?
+  cancelledAt      DateTime?
+  liveLocations    LiveLocation[]
+  ledger           Ledger?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model LiveLocation {
+  id         Int      @id @default(autoincrement())
+  driver     Driver   @relation(fields: [driverId], references: [id])
+  driverId   Int
+  ride       Ride?    @relation(fields: [rideId], references: [id])
+  rideId     Int?
+  latitude   Float
+  longitude  Float
+  recordedAt DateTime @default(now())
+}
+
+model Ledger {
+  id                   Int           @id @default(autoincrement())
+  ride                 Ride          @relation(fields: [rideId], references: [id])
+  rideId               Int           @unique
+  farePaisa            Int
+  driverSharePaisa     Int
+  adminCommissionPaisa Int
+  paymentStatus        PaymentStatus @default(PENDING)
+  paidAt               DateTime?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+}
